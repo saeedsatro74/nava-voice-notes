@@ -65,8 +65,9 @@ export function usableTranscript(text) {
   // Reject the reported failure (e----e---…), without blocking natural mixed-language notes.
   return letters.length >= 2 && !(chars.length > 12 && letters.length / chars.length < .35) && !(letters.length > 12 && new Set(letters).size < 3);
 }
-async function boundedForm(request) {
-  if (Number(request.headers.get('content-length')) > MAX_REQUEST_BYTES) throw new RangeError();
+async function boundedForm(request, maxAudioBytes = MAX_AUDIO_BYTES) {
+  const maxRequestBytes = maxAudioBytes + 64 * 1024;
+  if (Number(request.headers.get('content-length')) > maxRequestBytes) throw new RangeError();
   const reader = request.body?.getReader();
   if (!reader) throw new TypeError();
   let length = 0;
@@ -76,23 +77,30 @@ async function boundedForm(request) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > MAX_REQUEST_BYTES) { await reader.cancel(); throw new RangeError(); }
+      if (length > maxRequestBytes) { await reader.cancel(); throw new RangeError(); }
       chunks.push(value);
     }
   } finally { reader.releaseLock(); }
   return new Response(new Blob(chunks), { headers: { 'content-type': request.headers.get('content-type') || '' } }).formData();
 }
-export function createApp(assets, fetchUpstream = (...args) => fetch(...args)) {
+export function createApp(assets, fetchUpstream = (...args) => fetch(...args), options = {}) {
   const activeUsers = new Set();
+  const requireIdentity = options.requireIdentity !== false;
+  const allowOpenAI = options.allowOpenAI !== false;
+  const maxAudioBytes = options.maxAudioBytes || MAX_AUDIO_BYTES;
+  const maxMB = (maxAudioBytes / 1024 / 1024).toLocaleString('fa-IR');
+  // Sites supplies trusted identity. Portable BYOK deployments use only the visitor's key.
+  const identity = request => requireIdentity ? request.headers.get('oai-authenticated-user-id') : crypto.randomUUID();
   return {
     async fetch(request, env = {}) {
       const url = new URL(request.url);
       if (url.pathname === '/api/speech/status' && request.method === 'GET') {
-        return json({ ready: false, engine: 'gemini', requiresKey: true, defaultModel: DEFAULT_GEMINI_MODEL, maxBytes: MAX_AUDIO_BYTES });
+        return json({ ready: false, engine: 'gemini', requiresKey: true, defaultModel: DEFAULT_GEMINI_MODEL, maxBytes: maxAudioBytes });
       }
       if (url.pathname === '/api/gemini/connect') {
         if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-        if (!request.headers.get('oai-authenticated-user-id')) return json({ error: 'sign_in_required', message: 'برای اتصال به Gemini، دوباره وارد حساب خودت شو.' }, 401);
+        const user = identity(request);
+        if (!user) return json({ error: 'sign_in_required', message: 'برای اتصال به Gemini، دوباره وارد حساب خودت شو.' }, 401);
         if (request.headers.get('origin') !== url.origin) return json({ error: 'invalid_origin' }, 403);
         if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ error: 'invalid_request' }, 415);
         let body;
@@ -101,7 +109,6 @@ export function createApp(assets, fetchUpstream = (...args) => fetch(...args)) {
         } catch (error) { return json({ error: 'invalid_request', message: 'اطلاعات اتصال خوانده نشد؛ دوباره تلاش کن.' }, error instanceof RangeError ? 413 : 400); }
         const credentials = geminiCredentials(body.apiKey, body.model);
         if (!credentials) return json({ error: 'invalid_credentials', message: 'کلید کامل و نام معتبر مدل Gemini را وارد کن.' }, 400);
-        const user = request.headers.get('oai-authenticated-user-id');
         if (activeUsers.has(user)) return json({ error: 'busy', message: 'درخواست قبلی هنوز در حال انجام است؛ کمی صبر کن.' }, 429);
         activeUsers.add(user);
         try {
@@ -113,7 +120,7 @@ export function createApp(assets, fetchUpstream = (...args) => fetch(...args)) {
       if (url.pathname === '/api/transcribe') {
         if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
         // Sites authenticates visitors and injects this server-side identity.
-        const user = request.headers.get('oai-authenticated-user-id');
+        const user = identity(request);
         if (!user) return json({ error: 'sign_in_required', message: 'برای تبدیل صدا، دوباره وارد حساب خودت شو.' }, 401);
         if (request.headers.get('origin') !== url.origin) return json({ error: 'invalid_origin' }, 403);
         if (activeUsers.has(user)) return json({ error: 'busy', message: 'تبدیل قبلی هنوز در حال انجام است؛ کمی صبر کن.' }, 429);
@@ -121,11 +128,12 @@ export function createApp(assets, fetchUpstream = (...args) => fetch(...args)) {
         activeUsers.add(user);
         try {
           let data;
-          try { data = await boundedForm(request); }
-          catch (error) { return json({ error: error instanceof RangeError ? 'audio_too_large' : 'invalid_upload', message: 'فایل صوتی معتبر و کوچک‌تر از ۱۲ مگابایت انتخاب کن.' }, error instanceof RangeError ? 413 : 400); }
+          try { data = await boundedForm(request, maxAudioBytes); }
+          catch (error) { return json({ error: error instanceof RangeError ? 'audio_too_large' : 'invalid_upload', message: `فایل صوتی معتبر و کوچک‌تر از ${maxMB} مگابایت انتخاب کن.` }, error instanceof RangeError ? 413 : 400); }
           const file = data.get('file');
           if (!file || typeof file === 'string' || !audioTypes.has(file.type.split(';')[0]) || !file.size) return json({ error: 'invalid_audio', message: 'فایل صوتی خوانده نشد؛ دوباره ضبط کن یا فایل صوتی دیگری انتخاب کن.' }, 400);
-          if (file.size > MAX_AUDIO_BYTES) return json({ error: 'audio_too_large', message: 'حداکثر اندازهٔ فایل ۱۲ مگابایت است.' }, 413);
+          if (file.size > maxAudioBytes) return json({ error: 'audio_too_large', message: `حداکثر اندازهٔ فایل ${maxMB} مگابایت است.` }, 413);
+          if (data.get('provider') === 'openai' && !allowOpenAI) return json({ error: 'unsupported_provider', message: 'این نسخه از کلید شخصی Gemini استفاده می‌کند؛ کلیدت را در بخش اتصال وارد کن.' }, 400);
           if (data.get('provider') !== 'openai') {
             const credentials = geminiCredentials(data.get('apiKey'), data.get('model') || DEFAULT_GEMINI_MODEL);
             if (!credentials) return json({ error: 'gemini_not_connected', message: 'ابتدا کلید Gemini را در بخش «اتصال Gemini» وارد و تست کن.' }, 400);

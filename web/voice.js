@@ -1,7 +1,7 @@
 'use strict';
 // Capture the actual audio. Browser SpeechRecognition is deliberately not used.
 let recorder=null,micStream=null,audioBlob=null,audioURL=null,recordClock=null,recordingStarted=0,requestingMic=false,converting=false,conversionController=null,speechReady=false,audioContext=null,meterFrame=null,audioVersion=0,recordingError=false;
-const MAX_AUDIO_BYTES=12*1024*1024;
+const MAX_AUDIO_BYTES=4*1024*1024;
 function voiceStatus(message){$('voiceStatus').textContent=message;}
 function voiceTimer(seconds){$('timer').textContent=fa(Math.floor(seconds/60)).padStart(2,'۰')+':'+fa(seconds%60).padStart(2,'۰');}
 function recording(){return recorder?.state==='recording';}
@@ -85,7 +85,7 @@ async function transcribeAudio(){
  if(!audioBlob||converting||recording()||requestingMic)return;
  const connection=GeminiConnection.get();
  if(!connection){voiceStatus('اول کلید Gemini را در تنظیمات اتصال وارد و تست کن. ضبطت حفظ شده است.');GeminiConnection.open();return;}
- if(audioBlob.size>MAX_AUDIO_BYTES){voiceStatus('فایل بزرگ‌تر از ۱۲ مگابایت است؛ یک ضبط کوتاه‌تر انتخاب کن.');return;}
+ if(audioBlob.size>MAX_AUDIO_BYTES){voiceStatus('فایل بزرگ‌تر از ۴ مگابایت است؛ یک ضبط کوتاه‌تر انتخاب کن.');return;}
  converting=true;conversionController=new AbortController();const version=audioVersion;
  updateVoiceButtons();voiceStatus('در حال تبدیل صدای ضبط‌شده به متن فارسی…');$('interim').textContent='تا پایان تبدیل، ضبطت همین‌جا می‌ماند.';
  const form=new FormData();form.append('file',audioBlob,'note.'+(audioBlob.type.includes('mp4')?'m4a':audioBlob.type.includes('mpeg')?'mp3':audioBlob.type.includes('ogg')?'ogg':audioBlob.type.includes('wav')?'wav':'webm'));
@@ -93,6 +93,7 @@ async function transcribeAudio(){
  const timeout=setTimeout(()=>conversionController?.abort(),100000);
  try{
   const res=await fetch('/api/transcribe',{method:'POST',body:form,signal:conversionController.signal});
+  if(res.status===413)throw Error('فایل برای این میزبان بزرگ است؛ یک فایل کوچک‌تر از ۴ مگابایت انتخاب کن.');
   let data;try{data=await res.json();}catch{throw Error('پاسخ سرویس قابل خواندن نبود؛ ورود به حساب و اتصال اینترنت را بررسی کن.');}
   if(!res.ok){if(['gemini_invalid_key','gemini_permission','gemini_model','gemini_not_connected'].includes(data.error))GeminiConnection.invalidate(data.message);throw Error(data.message||'تبدیل صدا انجام نشد؛ دوباره تلاش کن.');}
   if(typeof data.text!=='string'||!data.text.trim())throw Error('متنی از صدا دریافت نشد؛ ضبط را بازپخش کن.');
@@ -104,7 +105,7 @@ $('retryTranscribe').onclick=transcribeAudio;
 $('downloadAudio').onclick=()=>{if(!audioURL)return;const a=document.createElement('a');a.href=audioURL;a.download='nava-voice-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+(audioBlob.type.includes('mp4')?'m4a':audioBlob.type.includes('mpeg')?'mp3':audioBlob.type.includes('ogg')?'ogg':audioBlob.type.includes('wav')?'wav':'webm');a.click();};
 $('uploadAudio').onclick=()=>$('audioFile').click();
 $('audioFile').onchange=e=>{const file=e.target.files[0];e.target.value='';if(!file||converting||recording())return;
- if(file.size>MAX_AUDIO_BYTES){voiceStatus('حداکثر اندازهٔ فایل ۱۲ مگابایت است.');return;}
+ if(file.size>MAX_AUDIO_BYTES){voiceStatus('حداکثر اندازهٔ فایل ۴ مگابایت است.');return;}
  if(!file.type.startsWith('audio/')&&!/\.(webm|m4a|mp3|wav|ogg)$/i.test(file.name)){voiceStatus('یک فایل صوتی انتخاب کن.');return;}
  const ext=file.name.split('.').at(-1).toLowerCase();const type=file.type||({m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm'}[ext]);
  showAudio(file.type?file:new Blob([file],{type}));$('transcript').value='';voiceStatus('فایل صوتی آماده است؛ بازپخش کن و تبدیل به متن را بزن.');

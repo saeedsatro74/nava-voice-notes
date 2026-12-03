@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": { "api/index.js": { "maxDuration": 120 } },
+  "rewrites": [
+    { "source": "/api/gemini/connect", "destination": "/api?route=connect" },
+    { "source": "/api/transcribe", "destination": "/api?route=transcribe" },
+    { "source": "/api/speech/status", "destination": "/api?route=status" }
+  ]
+}
