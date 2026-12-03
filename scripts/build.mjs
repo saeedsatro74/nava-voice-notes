@@ -1,0 +1,13 @@
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+const files = {'index.html':'text/html; charset=utf-8','style.css':'text/css; charset=utf-8','app.js':'text/javascript; charset=utf-8','voice.js':'text/javascript; charset=utf-8','connection.js':'text/javascript; charset=utf-8','icon.svg':'image/svg+xml','manifest.webmanifest':'application/manifest+json'};
+const assets = {};
+for (const [file, type] of Object.entries(files)) assets['/'+file] = {type, body: await readFile(new URL('../web/'+file, import.meta.url), 'utf8')};
+const source = await readFile(new URL('../worker/index.mjs', import.meta.url), 'utf8');
+await mkdir(new URL('../dist/server/', import.meta.url), {recursive:true});
+await mkdir(new URL('../dist/.openai/', import.meta.url), {recursive:true});
+await writeFile(new URL('../dist/server/index.js', import.meta.url), source.replace('/* NAVA_ASSETS */ {}', JSON.stringify(assets)));
+const hosting = await readFile(new URL('../.openai/hosting.json', import.meta.url), 'utf8');
+await writeFile(new URL('../dist/.openai/hosting.json', import.meta.url), hosting);
+const output = await import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../dist/server/index.js', import.meta.url))).toString('base64'));
+if (typeof output.default?.fetch !== 'function') throw Error('Invalid Worker');
+console.log('Built and validated Worker with embedded web assets.');
