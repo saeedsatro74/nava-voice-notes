@@ -7,8 +7,15 @@ const api = createVercelHandler();
 const types = { 'index.html': 'text/html; charset=utf-8', 'style.css': 'text/css; charset=utf-8', 'app.js': 'text/javascript', 'voice.js': 'text/javascript', 'connection.js': 'text/javascript', 'icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json' };
 createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://localhost:4173');
-    if (url.pathname.startsWith('/api/')) {
+    const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:4173'));
+    if (url.pathname === '/__preview/compact') {
+      const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(html.replace('<head>', '<head><base href="/">').replace('<script src="app.js">', '<script src="/__preview/fixture.js"></script><script src="app.js">'));
+    } else if (url.pathname === '/__preview/fixture.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+      res.end(await readFile(new URL('../tests/compact-preview.js', import.meta.url)));
+    } else if (url.pathname.startsWith('/api/')) {
       const init = { method: req.method, headers: req.headers };
       if (!['GET', 'HEAD'].includes(req.method)) { init.body = req; init.duplex = 'half'; }
       const response = await api(new Request(url, init));

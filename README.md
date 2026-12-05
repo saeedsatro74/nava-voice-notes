@@ -1,40 +1,23 @@
-# نوا
+# Nava voice notes
 
-وب‌اپ فارسی و راست‌به‌چپ برای یادداشت‌های قابل جابه‌جایی، رنگ‌بندی، دسته‌بندی و ورودی گفتار فارسی.
+Compact Persian voice-to-text notes. Hold the microphone to record, release to save and transcribe automatically, or slide left toward the trash to cancel. Cards support inline editing, playback, audio-only deletion, replacement recording and full deletion. Small Persian date/time stamps show when each note was created.
 
-## اجرا
+The visitor supplies a Google AI Studio API key through the key icon. The explicit API test makes a real short model request and reports its HTTP status and a safe error code. Keys stay in memory by default; remembering until tab close is opt-in. Keys are forwarded only to the Gemini API and are never written to server storage, source files or note backups. Connection success does not guarantee transcription accuracy.
 
-برای اجرای نسخهٔ Vercel از این پوشه `npm run dev` را اجرا کنید؛ سپس http://localhost:4173 را باز کنید. `npm run build` فقط فایل‌های رابط کاربر را در `public/` می‌سازد. API با `api/index.js` اجرا می‌شود. بدون واردکردن کلید شخصی Gemini، هیچ درخواست تبدیل به Google ارسال نمی‌شود. ضبط صوت به HTTPS یا localhost و پشتیبانی MediaRecorder مرورگر نیاز دارد.
+Text is stored in localStorage and recordings in IndexedDB on the same browser/device; there is no cloud synchronization. The original stored data is backed up once before migrating to the compact UI. Old demonstration cards are omitted. Failed conversion preserves audio for retry. Replacing or deleting recordings invalidates late transcription responses.
 
-## انتشار روی Vercel
+## Development
 
-مخزن را Import کنید و Root Directory را ریشهٔ مخزن بگذارید. فایل `vercel.json` تنظیمات را اعمال می‌کند: Framework برابر Other، دستور ساخت `npm run build` و Output Directory برابر `public`. مسیرهای `/api/gemini/connect`، `/api/transcribe` و `/api/speech/status` به تابع Node.js متصل می‌شوند.
+Node 22 or newer, no dependencies:
 
-این نسخه از کلید شخصی Gemini کاربر استفاده می‌کند و به هیچ کلید API در تنظیمات Vercel نیاز ندارد. احراز هویت مخصوص میزبان قبلی فقط برای نسخهٔ Sites حفظ شده است؛ Vercel هیچ دادهٔ خصوصی سمت سرور یا کلید اشتراکی ارائه نمی‌کند و درخواست‌ها را فقط به شرط Origin یکسان می‌پذیرد. مسیر قدیمی OpenAI روی Vercel غیرفعال است.
+    npm run dev
+    npm test
+    npm run build
 
-برای حفظ سازگاری با سقف پیش‌فرض ورودی Functions در Vercel، حجم فایل صوتی در این نسخه حداکثر ۴ مگابایت است. ضبط ۳ دقیقه‌ای برنامه با نرخ هدف ۶۴ کیلوبیت بر ثانیه معمولاً زیر این حد می‌ماند.
+Preview: http://localhost:4173/ or http://127.0.0.1:4173/. Both origins are preserved by the development server. The development-only /__preview/compact route uses isolated synthetic notes, a mocked microphone and mocked API requests. It is never copied to the public build.
 
-هیچ وابستگی ساخت نیاز نیست. یادداشت‌ها و ضبط بدون کلید کار می‌کنند؛ تبدیل صوت به متن به کلید Gemini نیاز دارد. فونت Vazirmatn از Google Fonts بارگیری می‌شود و در صورت نبود اینترنت Tahoma جایگزین می‌شود.
+## Vercel
 
-## امکانات و محدودیت‌ها
+Build with npm run build, output directory public. vercel.json maps API routes to api/index.js. Portable deployments use visitor Gemini keys without a shared provider credential. Source .env files must never be committed.
 
-- بوم با جابه‌جایی کارت، ابزار حرکت، زوم و نمای لیست مناسب موبایل
-- ویرایش عنوان و متن، شش رنگ، سه خانواده و اندازه فونت، شکلک، دسته‌بندی و ستاره
-- جستجوی فارسی و خروجی/ورود JSON به صورت ادغام بدون حذف داده‌های فعلی
-- ذخیره در localStorage همین مرورگر؛ بدون همگام‌سازی بین دستگاه‌ها
-- ضبط واقعی صدا با MediaRecorder، نمایش سطح میکروفون، توقف در ۳ دقیقه، بازپخش، دانلود و انتخاب فایل تا ۴ مگابایت روی Vercel
-- موتور پیش‌فرض Gemini است. از دکمهٔ «اتصال Gemini» کلید Google AI Studio و نام مدل را وارد کنید؛ «اتصال و تست» یک درخواست واقعی به همان مدل می‌فرستد.
-- کلید پیش‌فرض فقط در حافظهٔ صفحه نگهداری می‌شود. گزینهٔ اختیاری به‌خاطر سپردن، کلید را در sessionStorage همین تب نگه می‌دارد؛ بازکردن مجدد صفحه از همان تب، اتصال را دوباره تست می‌کند. «قطع اتصال» کلید را از هر دو پاک می‌کند. کلید وارد localStorage، فایل پشتیبان یادداشت‌ها یا ذخیره‌سازی سرور نمی‌شود.
-- کلید و صوت از سرور نوا به API رسمی Google ارسال می‌شوند؛ کلید در هدر احراز هویت upstream قرار می‌گیرد و در URL، لاگ یا پاسخ API بازتاب داده نمی‌شود.
-- خطاهای کلید، دسترسی، سهمیه، مدل، پاسخ خالی و خروجی ناقص به‌صورت جدا نمایش داده می‌شوند. اتصال موفق فقط پاسخ‌گویی همان مدل را تأیید می‌کند؛ سهمیهٔ آینده یا کیفیت رونویسی صوت را تضمین نمی‌کند.
-- مسیر قدیمی OpenAI فقط با `provider=openai` صریح در API حفظ شده؛ رابط کاربر از Gemini استفاده می‌کند و هیچ fallback خودکاری به OpenAI ندارد.
-- درخواست تبدیل به Origin یکسان و کلید شخصی کاربر نیاز دارد. نسخهٔ Sites همچنان هویت مخصوص میزبان را نیز بررسی می‌کند. اعتبار فایل، حجم، خطاهای سرویس و خروجی پوچ بررسی می‌شوند؛ هیچ خروجی ساختگی جایگزین خطا نمی‌شود.
-- صدا تنها در حافظهٔ صفحه نگهداری می‌شود و با نوسازی صفحه از بین می‌رود. فایل صوتی روی سرور ذخیره نمی‌شود. کاربر برای حفظ آن باید دانلود کند.
-- کیفیت فارسی پس از اتصال سرویس باید با نمونه‌های واقعی کاربر ارزیابی شود؛ دقت کامل تضمین نشده است.
-- شش کارت آغازین به‌وضوح با برچسب «نمونه» نمایش داده می‌شوند.
-
-## بررسی
-
-`node --test tests/*.test.mjs` اتصال واقعی از نظر قرارداد درخواست، حفظ موقت کلید، قطع اتصال، تغییر مدل، وضعیت خطا، مسیر صحیح فارسی، خروجی خراب گزارش‌شده، نبود کلید، احراز هویت، محدودیت حجم و خطاهای سرویس را با پاسخ‌های شبیه‌سازی‌شده بررسی می‌کند. این‌ها جای ارزیابی دقت مدل با صدای واقعی یا تست کلید Google کاربر را نمی‌گیرند.
-
-برای فعال‌کردن Gemini، کلید را فقط در فرم اتصال سایت وارد کنید؛ آن را در چت نفرستید. تغییر کلید کاربر به انتشار مجدد نیاز ندارد. مدل پیش‌فرض `gemini-3.5-flash-lite` است و نام مدل در فرم قابل تغییر است.
+The faint background mark is a text rendering of the requested brand name, not an imported logo asset.
