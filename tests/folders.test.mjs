@@ -1,0 +1,12 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFile } from 'node:fs/promises';
+const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
+const context=vm.createContext({});vm.runInContext(source.slice(source.indexOf('// Folder helpers:'),source.indexOf('// Folder helpers end.')),context);
+const data=()=>({folders:[{id:'site',name:'سایت'},{id:'work',name:'کار'}],notes:[{id:'n1',folderId:'site',body:'عکس چیلر',hasAudio:true,revision:4},{id:'n2',folderId:'work',body:'جلسه',hasAudio:false,revision:2}]});
+test('migration keeps legacy notes and recovers missing folders without dropping audio metadata',()=>{const d=data();d.folders.push({id:'site',name:'تکراری'},null);d.notes[1].folderId='missing';context.normalizeFolders(d);assert.equal(d.folders.length,2);assert.equal(d.notes[1].folderId,'');assert.equal(d.notes[0].hasAudio,true);assert.equal(d.notes[0].body,'عکس چیلر');});
+test('deleting a folder preserves all notes, transcripts and audio references',()=>{const d=data();context.deleteFolderPreservingNotes(d,'site');assert.equal(d.folders.length,1);assert.equal(d.notes.length,2);assert.equal(d.notes[0].folderId,'');assert.equal(d.notes[0].hasAudio,true);assert.equal(d.notes[0].revision,4);assert.equal(d.notes[1].folderId,'work');});
+test('moving a note changes only its folder and does not invalidate an active transcript',()=>{const d=data();assert.equal(context.moveNoteToFolder(d,'n1','work'),true);assert.equal(d.notes[0].folderId,'work');assert.equal(d.notes[0].revision,4);assert.equal(context.moveNoteToFolder(d,'n1','nonexistent'),false);assert.equal(d.notes[0].folderId,'work');});
+test('folder names reject normalized duplicates and preserve identifiers when renamed',()=>{const d=data();assert.equal(context.saveFolder(d,'  كار  ','new')!==null,true);assert.equal(context.saveFolder(d,'وب‌سایت','site'),null);assert.equal(d.folders[0].id,'site');assert.equal(d.notes[0].folderId,'site');assert.equal(context.saveFolder(d,' ','new')!==null,true);});
+test('legacy data without folders remains visible in the root view',()=>{const d={notes:[{id:'old',body:'متن قدیمی'}]};context.normalizeFolders(d);assert.equal(d.folders.length,0);assert.equal(d.notes[0].folderId,'');});
