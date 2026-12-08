@@ -5,11 +5,11 @@ import {readFile} from 'node:fs/promises';
 const source=await readFile(new URL('../web/connection.js',import.meta.url),'utf8');
 const testKey='test-gemini-secret-key-not-a-real-key';
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
-async function setup(fetchImpl,stored=null){
+async function setup(fetchImpl,stored=null,cloudAPI=null){
  const nodes=new Map(),session=new Map(stored?[['nava-gemini-session-v1',JSON.stringify(stored)]]:[]),events=[];
  const $=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',value:'',checked:false,hidden:false,disabled:false,dataset:{},classList:{toggle(){}},focus(){},showModal(){this.open=true;},close(){this.open=false;},addEventListener(){},click(){this.onclick?.();}});return nodes.get(id);};
  const window={dispatchEvent:e=>events.push(e.type)};
- const context=vm.createContext({$,window,Event:class{constructor(type){this.type=type;}},AbortController,JSON,Error,setTimeout,clearTimeout,fetch:fetchImpl,sessionStorage:{getItem:k=>session.get(k)||null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},icons:()=>'',recording:()=>false,requestingMic:false,converting:false,toast(){}});
+ const context=vm.createContext({NavaCloud:cloudAPI,$,window,Event:class{constructor(type){this.type=type;}},AbortController,JSON,Error,setTimeout,clearTimeout,fetch:fetchImpl,sessionStorage:{getItem:k=>session.get(k)||null,setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},icons:()=>'',recording:()=>false,requestingMic:false,converting:false,toast(){}});
  vm.runInContext(source,context);await new Promise(r=>setTimeout(r,5));
  return {$,session,events,get:()=>vm.runInContext('GeminiConnection.get()',context),submit:async({key=testKey,model='gemini-3.5-flash-lite',remember=false}={})=>{$('geminiKey').value=key;$('geminiModel').value=model;$('rememberGemini').checked=remember;$('geminiForm').onsubmit({preventDefault(){}});await flush();}};
 }
@@ -51,3 +51,5 @@ test('unexpected success payload is not mistaken for a working key',async()=>{
 test('provider messages cannot expose the submitted key in the connection dialog',async()=>{
  const ui=await setup(async()=>Response.json({error:'gemini_invalid_key',message:'Rejected '+testKey},{status:401}));await ui.submit();assert.equal(ui.get(),null);assert.ok(!ui.$('geminiStatus').textContent.includes(testKey));assert.match(ui.$('geminiStatus').textContent,/کلید/);
 });
+
+test('account-saved Gemini keys are not retained in browser session storage or returned as plaintext',async()=>{const requests=[];const cloud={enabled:()=>true,request:async(url,options)=>{requests.push(JSON.parse(options.body));return Response.json({connected:true,model:'gemini-3.5-flash-lite',stored:true});}};const ui=await setup(()=>{throw Error('must use authenticated cloud endpoint');},null,cloud);await ui.submit({remember:true});assert.equal(ui.get().stored,true);assert.equal(ui.get().apiKey,'');assert.equal(ui.session.size,0);await ui.submit({key:'',remember:true});assert.equal(requests[1].apiKey,'');assert.equal(ui.$('geminiStatus').dataset.state,'success');});

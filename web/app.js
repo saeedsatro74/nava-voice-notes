@@ -13,19 +13,19 @@ function saveFolder(data,name,id){name=name.trim().replace(/\s+/g,' ');if(!name|
 function moveNoteToFolder(data,noteId,folderId){if(folderId&&!data.folders.some(f=>f.id===folderId))return false;const n=data.notes.find(n=>n.id===noteId);if(!n)return false;n.folderId=folderId;return true;}
 function deleteFolderPreservingNotes(data,id){data.folders=data.folders.filter(f=>f.id!==id);for(const n of data.notes)if(n.folderId===id)n.folderId='';}
 // Folder helpers end.
-const storageKey=location.pathname==='/__preview/compact'?'nava-preview-notes':'nava-notes-v1';
+let storageKey=location.pathname==='/__preview/compact'?'nava-preview-notes':'nava-notes-v1';
 let state={version:1,categories:[],folders:[],notes:[]},storageBroken=false;
 let currentFolderId='',editingFolderId=null,movingNoteId=null;
 try{const raw=localStorage.getItem(storageKey);if(raw){const data=JSON.parse(raw);if(!Array.isArray(data.notes))throw Error();if(storageKey==='nava-notes-v1'&&!localStorage.getItem('nava-before-compact-v1'))localStorage.setItem('nava-before-compact-v1',raw);state={...data,notes:data.notes.filter(n=>!n.sample&&typeof n.id==='string'&&typeof n.body==='string').map(n=>({...n,status:n.hasAudio&&['pending','error'].includes(n.status)?'error':'ready',error:n.status==='pending'?'تبدیل قطع شده؛ دوباره تلاش کن.':n.error,revision:Number(n.revision)||0}))};}}catch{storageBroken=true;}
 normalizeFolders(state);
 function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').hidden=true,5000);}
-function persist(){if(storageBroken){toast('یادداشت‌ها در این مرورگر ذخیره نشدند.');return false;}try{localStorage.setItem(storageKey,JSON.stringify(state));return true;}catch{toast('فضای ذخیره‌سازی مرورگر کافی نیست.');return false;}}
+function persist(){if(storageBroken){toast('یادداشت‌ها در این مرورگر ذخیره نشدند.');return false;}try{localStorage.setItem(storageKey,JSON.stringify(state));globalThis.NavaCloud?.changed();return true;}catch{toast('فضای ذخیره‌سازی مرورگر کافی نیست.');return false;}}
 const audioMemory=new Map();let dbPromise;
 function audioDB(){if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('nava-audio-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('audio');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});return dbPromise;}
 async function audioOp(action,id,blob){const db=await audioDB();return new Promise((resolve,reject)=>{const tx=db.transaction('audio',action==='get'?'readonly':'readwrite'),store=tx.objectStore('audio');const req=action==='get'?store.get(id):action==='put'?store.put(blob,id):store.delete(id);tx.oncomplete=()=>resolve(req.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('ذخیرهٔ صدا انجام نشد.'));});}
-async function putAudio(id,blob){audioMemory.set(id,blob);try{await audioOp('put',id,blob);return true;}catch{toast('صدا فعلاً فقط در همین صفحه است؛ ذخیرهٔ دائمی انجام نشد.');return false;}}
-async function getAudio(id){return audioMemory.get(id)||await audioOp('get',id).catch(()=>null);}
-async function removeAudio(id){audioMemory.delete(id);await audioOp('delete',id).catch(()=>toast('پاک کردن صدای ذخیره‌شده انجام نشد.'));}
+async function putAudio(id,blob){const key=globalThis.NavaCloud?.cacheKey(id)||id;audioMemory.set(key,blob);let saved=true;try{await audioOp('put',key,blob);}catch{saved=false;toast('نسخهٔ محلی صدا ذخیره نشد.');}if(globalThis.NavaCloud?.active())return await NavaCloud.uploadAudio(id,blob);return saved;}
+async function getAudio(id){const key=globalThis.NavaCloud?.cacheKey(id)||id;const local=audioMemory.get(key)||await audioOp('get',key).catch(()=>null);if(local)return local;const remote=await globalThis.NavaCloud?.downloadAudio(id);if(remote){audioMemory.set(key,remote);audioOp('put',key,remote).catch(()=>{});}return remote||null;}
+async function removeAudio(id){const key=globalThis.NavaCloud?.cacheKey(id)||id;audioMemory.delete(key);globalThis.NavaCloud?.removeAudio(id);await audioOp('delete',key).catch(()=>toast('پاک کردن صدای ذخیره‌شده انجام نشد.'));}
 let playbackURL=null,playingId=null;
 function stopPlayback(){const previous=playingId;$('player').pause();$('player').removeAttribute('src');if(playbackURL)URL.revokeObjectURL(playbackURL);playbackURL=null;playingId=null;if(previous)updateCard(previous);}
 async function playNote(id){if(playingId===id){stopPlayback();return;}stopPlayback();const blob=await getAudio(id);if(!blob){toast('صدای این یادداشت در مرورگر موجود نیست.');return;}if(!state.notes.some(n=>n.id===id))return;playingId=id;playbackURL=URL.createObjectURL(blob);$('player').src=playbackURL;updateCard(id);try{await $('player').play();}catch{stopPlayback();toast('بازپخش صدا شروع نشد.');}}

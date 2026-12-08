@@ -46,7 +46,7 @@ test('unknown paths are not rewritten to the note UI or arbitrary destinations',
 test('Vercel build produces the entry page and only public UI assets', async () => {
   await import('../scripts/build-vercel.mjs');
   const files = await readdir(new URL('../public/', import.meta.url));
-  assert.deepEqual(files.sort(), ['app.js', 'connection.js', 'icon.svg', 'index.html', 'manifest.webmanifest', 'style.css', 'voice.js'].sort());
+  assert.deepEqual(files.sort(), ['app.js', 'connection.js', 'cloud-config.js', 'cloud-merge.js', 'cloud.js', 'supabase.js', 'icon.svg', 'index.html', 'manifest.webmanifest', 'style.css', 'voice.js'].sort());
   const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(html, /lang="fa"/);assert.match(html, /connection\.js/);
 });

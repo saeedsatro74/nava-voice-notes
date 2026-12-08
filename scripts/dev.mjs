@@ -4,7 +4,7 @@ import { createVercelHandler } from '../api/index.js';
 import './build-vercel.mjs';
 
 const api = createVercelHandler();
-const types = { 'index.html': 'text/html; charset=utf-8', 'style.css': 'text/css; charset=utf-8', 'app.js': 'text/javascript', 'voice.js': 'text/javascript', 'connection.js': 'text/javascript', 'icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json' };
+const types = { 'index.html': 'text/html; charset=utf-8', 'style.css': 'text/css; charset=utf-8', 'app.js': 'text/javascript', 'voice.js': 'text/javascript', 'connection.js': 'text/javascript', 'cloud-config.js':'text/javascript','cloud-merge.js':'text/javascript','cloud.js':'text/javascript','supabase.js':'text/javascript','icon.svg': 'image/svg+xml', 'manifest.webmanifest': 'application/manifest+json' };
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost:4173'));
