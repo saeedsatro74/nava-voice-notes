@@ -14,9 +14,9 @@ create table public.nava_items (
 alter table public.nava_items enable row level security;
 revoke all on public.nava_items from public,anon,authenticated;
 grant select,insert,update on public.nava_items to authenticated;
-create policy nava_owner_read on public.nava_items for select to authenticated using ((select auth.uid())=user_id and coalesce((select auth.jwt()->>'is_anonymous'),'false')<>'true');
-create policy nava_owner_insert on public.nava_items for insert to authenticated with check ((select auth.uid())=user_id and coalesce((select auth.jwt()->>'is_anonymous'),'false')<>'true');
-create policy nava_owner_update on public.nava_items for update to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id and coalesce((select auth.jwt()->>'is_anonymous'),'false')<>'true');
+create policy nava_owner_read on public.nava_items for select to authenticated using ((select auth.uid())=user_id and coalesce((select auth.jwt())->>'is_anonymous','false')<>'true');
+create policy nava_owner_insert on public.nava_items for insert to authenticated with check ((select auth.uid())=user_id and coalesce((select auth.jwt())->>'is_anonymous','false')<>'true');
+create policy nava_owner_update on public.nava_items for update to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id and coalesce((select auth.jwt())->>'is_anonymous','false')<>'true');
 create function public.nava_save_item(p_id text,p_kind text,p_payload jsonb,p_version bigint,p_deleted boolean default false)
 returns public.nava_items language plpgsql security invoker set search_path='' as $$
 declare saved public.nava_items;
