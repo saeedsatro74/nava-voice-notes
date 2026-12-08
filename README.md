@@ -25,24 +25,12 @@ Build with npm run build, output directory public. vercel.json maps API routes t
 The faint background mark is a text rendering of the requested brand name, not an imported logo asset.
 
 
-## Supabase account build (Google setup required before production rollout)
+## Supabase account build
 
-The account-enabled build uses the public configuration in web/cloud-config.js. Only a publishable key is shipped to the browser. The pinned Supabase SDK is copied from node_modules during the build. Run npm ci before building a clean checkout.
+The account-enabled build uses email/password authentication and the public configuration in web/cloud-config.js. Only a publishable key is shipped to the browser. The pinned Supabase SDK is copied from node_modules during the build. Run npm ci before building a clean checkout. Passwords are sent only to Supabase Auth; they are never saved in note data, source files, sessionStorage or an application database table.
 
 Project: ihlrlpbpfeiasqpffiom (nava-voice-notes). The applied schema is recorded in supabase/schema.sql. Per-user item rows use Row Level Security and optimistic versions. Deletions are tombstones, edits to separate records are independent, and conflicting edits preserve a separate copy. Audio uses the private nava-audio bucket under user-ID paths. Existing local notes are adopted once by the first account on the device, with the original local data retained.
 
-Gemini keys are stored in Supabase Vault after a successful test. The browser never receives a saved key. The nava-api Edge Function requires a valid user JWT, checks the user with Auth, and accesses keys using its built-in server-only administrative credential. Vault RPCs are revoked from public, anon and authenticated; only service_role can invoke them. Never put a service_role key or Google Client Secret in frontend config or GitHub.
+Gemini keys are stored in Supabase Vault after a successful test. The browser never receives a saved key. The nava-api Edge Function requires a valid user JWT, checks the user with Auth, and accesses keys using its built-in server-only administrative credential. Vault RPCs are revoked from public, anon and authenticated; only service_role can invoke them. Never put a service_role key or any user password in frontend config or GitHub.
 
-### Required Google OAuth configuration
-
-Create a Google OAuth Web Application with only openid, email and profile scopes.
-
-Authorized JavaScript origin:
-https://nava-voice-notes.vercel.app
-
-Authorized redirect URI:
-https://ihlrlpbpfeiasqpffiom.supabase.co/auth/v1/callback
-
-Enable Google in Supabase Authentication Providers and enter Client ID and Client Secret there. Configure Supabase Site URL as https://nava-voice-notes.vercel.app and allowed Redirect URLs as https://nava-voice-notes.vercel.app/ plus http://localhost:4173/ and http://127.0.0.1:4173/ for development. Do not send the Client Secret through chat.
-
-The account build must not replace the live local-only UI until Google login has been configured and an actual login, note import and second-device read have been verified. SQL isolation checks and mocked two-device tests do not prove the OAuth flow works.
+Create the initial user in Supabase Authentication > Users > Add user with an email and password. The dashboard owner must enter the password directly. Google OAuth is not required. Keep anonymous sign-ins disabled. The live application should be promoted only after the initial account exists and an actual login, note import and second-device read are verified.
