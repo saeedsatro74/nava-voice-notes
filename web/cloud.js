@@ -16,7 +16,7 @@ window.NavaCloud=(()=>{
   lastLocal=next;cache();if(dirty.size){syncState('saving');schedule();}
  }
  function applyRows(){const rows=new Map(baseline);for(const [key,d]of dirty)rows.set(key,{...d,version:d.baseVersion});const folders=[],notes=[];for(const row of rows.values()){if(row.deleted)continue;const item={...row.payload,id:row.id};if(item.status==='pending'&&!jobs.has(item.id)&&Date.now()-(item.recordedAt||Date.parse(row.updated_at)||Date.now())>180000){item.status='error';item.error='تبدیل قطع شده؛ دوباره تلاش کن.';}if(row.kind==='folder')folders.push(item);else notes.push(item);}
-  const focused=document.activeElement?.tagName==='TEXTAREA'?document.activeElement.closest('.note')?.dataset.id:null;const order=new Map(state.notes.map((n,i)=>[n.id,i]));notes.sort((a,b)=>(b.created||0)-(a.created||0)||((order.get(a.id)||0)-(order.get(b.id)||0)));
+  const focused=document.activeElement?.tagName==='TEXTAREA'?document.activeElement.closest('.note')?.dataset.id:null;sortNotes(notes);
   state={version:1,categories:[],folders,notes};normalizeFolders(state);if(focused){const card=[...$('notes').children].find(c=>c.dataset.id===focused);const value=card?.querySelector('textarea')?.value;const n=state.notes.find(n=>n.id===focused);if(n&&typeof value==='string')n.body=value;}
   if(!recording()&&!requestingMic){if(!focused)render();else{renderFolders();for(const n of notes)if(n.id!==focused)updateCard(n.id);}}
   snapshot();
@@ -56,7 +56,7 @@ window.NavaCloud=(()=>{
  async function request(path,init={}){if(!enabled)return fetch(path,init);const {data:{session}}=await client.auth.getSession();if(!session||!uid)throw Error('اول وارد حسابت شو.');const headers=new Headers(init.headers);headers.set('authorization','Bearer '+session.access_token);headers.set('apikey',config.key);return fetch(config.url+'/functions/v1/nava-api'+path,{...init,headers});}
  async function restoreConnection(){if(!active())return;try{const res=await request('/connection');const saved=await res.json();if(saved.stored)await GeminiConnection.restoreSaved(saved);}catch{toast('تنظیمات Gemini از حساب خوانده نشد.');}}
  async function removeConnection(){const res=await request('/connection',{method:'DELETE'});if(!res.ok)throw Error('پاک کردن کلید از حساب انجام نشد.');}
- function showLogin(message=''){ready=false;$('workspace').hidden=true;$('authGate').hidden=false;$('authStatus').textContent=message;}
+ function showLogin(message=''){if($('composerText'))$('composerText').value='';if($('sendNote'))$('sendNote').disabled=true;ready=false;$('workspace').hidden=true;$('authGate').hidden=false;$('authStatus').textContent=message;}
  async function loadUser(user){if(uid===user?.id&&(ready||loading))return;const e=++epoch;ready=false;loading=true;uid=user.id;$('authStatus').textContent='در حال باز کردن یادداشت‌ها…';$('authSubmit').disabled=true;
   clearInterval(poll);if(channel)client.removeChannel(channel);stopPlayback();if(typeof holdRecorder!=='undefined')holdRecorder.finish(true);audioMemory.clear();for(const id of jobs.keys())cancelTranscription(id);GeminiConnection.resetForAccount();
   storageKey=NS()+'-notes';try{dirty=new Map(JSON.parse(localStorage.getItem(NS()+'-outbox')||'[]'));garbage=new Set(JSON.parse(localStorage.getItem(NS()+'-garbage')||'[]'));}catch{dirty=new Map();garbage=new Set();}
